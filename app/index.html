@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Which comes first</title>
+<meta name="claude:search" content="A pairwise ranking tool for a Jira backlog. It shows two items side by side, one on a yellow field and one on a blue field; the person swipes or taps the one that should come first. It builds a ranked top list, tests everything else against number ten, tests newcomers in a long list against number one hundred, and saves the order to Jira.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14141a);--ink:light-dark(#15151c,#f3f2ee);--dim:light-dark(#5d5d69,#a9a9b6);--line:light-dark(#dcdce2,#34343f);--l:light-dark(#ffc83a,#f0b51f);--r:light-dark(#2440d8,#3450e6);--bad:light-dark(#b3261e,#ff9d94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0;font-stretch:80%;font-weight:750}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:-5px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:18px 16px 14px;max-width:1240px;margin:auto}
+h1{font-size:clamp(30px,8vw,46px)}
+#stage{margin:6px 0 0;color:var(--dim);min-height:24px}
+</style>
+<header><h1>If you could do only one next, which?</h1><p id="stage" role="status">Connecting to Jira…</p></header>
+
+<style>
+#duel{display:grid;grid-template-columns:1fr 1fr;height:clamp(330px,56svh,560px);touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden}
+#duel button{text-align:start;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;transition:opacity .15s,transform .15s}
+#a{background:var(--l);color:#17130a}#b{background:var(--r);color:#fff}
+#duel button:focus-visible{outline-color:currentColor}
+#duel b{font-size:clamp(20px,5.6vw,34px);line-height:1.1;font-stretch:78%;font-weight:750;overflow-wrap:break-word}
+#duel span{font-size:15px;line-height:1.4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden;max-width:46ch}
+#duel i{font-style:normal;font-size:14px;margin-top:auto}
+#under{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+#under div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:0 16px;column-gap:10px;font-size:14px}
+a{color:inherit}#under a{padding:11px 0}#under button{padding:0;text-decoration:underline}
+#tools{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 16px;max-width:1240px;margin:auto}
+#tools button{padding:0;font-weight:650}#tools button:disabled{opacity:.4;cursor:default}
+#tools p{margin:0;color:var(--dim);font-size:14px;flex:1;text-align:end}
+#panel{padding:26px 16px;background:var(--l);color:#17130a}
+#panel div{max-width:1208px;margin:auto}#panel p{max-width:60ch;margin:10px 0 0}
+#panel h2{font-size:32px}
+.main{background:#17130a;color:#fff;padding:0 20px;font-weight:650;margin:16px 10px 0 0}.main:disabled{opacity:.5}
+</style>
+<main>
+<section id="duel" aria-label="Pick one" hidden><button id="a"></button><button id="b"></button></section>
+<div id="under" hidden><div id="ua"></div><div id="ub"></div></div>
+<section id="panel" hidden><div><h2 id="ph"></h2><p id="pp"></p><button class="main" id="pbtn"></button></div></section>
+<div id="tools" hidden><button id="undo">Undo</button><button id="skip">Ask later</button><button id="save">Save</button><p id="note" role="status"></p></div>
+
+<style>
+#lists{max-width:1240px;margin:auto;padding:22px 16px 60px;display:grid;gap:34px}
+@media(min-width:800px){#lists{grid-template-columns:1fr 1fr}}
+#lists h2{font-size:26px;margin-bottom:8px}
+ol,ul{margin:0;padding:0;list-style:none}
+li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:6px 0}
+li>em{font-style:normal;font-weight:800;font-size:24px;font-stretch:78%;width:1.3em}
+li small{display:block;color:var(--dim);font-size:14px}
+li button{font-size:14px;text-decoration:underline;padding:0}
+.hint{color:var(--dim);margin:0 0 10px;font-size:15px}
+summary{min-height:44px;font-weight:650;cursor:pointer;padding:10px 0}
+#copied{font-size:14px;color:var(--dim)}
+</style>
+<div id="lists" hidden>
+<section><h2>Top of your list</h2><ol id="top"></ol><button id="copy" style="text-decoration:underline;padding:0">Copy this order</button> <span id="copied" role="status"></span></section>
+<section><h2>Everything else</h2><p class="hint">These sank or haven't come up yet. Ask again if one sank by mistake.</p><ul id="rest"></ul>
+<details id="outbox"><summary></summary><ul id="outs"></ul></details></section>
+</div>
+</main>
+<script src="config.js"></script><script src="engine.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), C = self.CONFIG, E = self.Engine;
+const LOCAL = 'which-first:' + C.project, PROP = 'atlassian-mcp.which-first.', CHUNK = 700;
+let mcp = null, sample = false, items = new Map(), order = [], log = [], remote = new Set(), account = null,
+    logOk = false, cur = null, busy = false, later = [], msg = '', savedOrder = '', lastT = 0;
+
+// ---------- small helpers
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const sig = e => JSON.stringify(e);
+const stamp = () => (lastT = Math.max(Date.now(), lastT + 1));
+const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+const num = key => +key.split('-').pop();
+function keep() { if (!sample) try { localStorage.setItem(LOCAL, JSON.stringify(log)); } catch {} }
+function valid(l) { return Array.isArray(l) ? l.filter(e => Array.isArray(e) && e.length === 3 && Number.isFinite(e[2])) : []; }
+
+// ---------- Jira
+async function call(tool, input) {
+  const r = await mcp.callTool(C.connector, tool, input);
+  let p = r.payload;
+  if (p == null) p = r.content?.find(c => c.type === 'text')?.text ?? r.result?.content?.find(c => c.type === 'text')?.text;
+  if (typeof p === 'string') p = JSON.parse(p);
+  if (p?.error) throw Object.assign(new Error('Jira refused'), { code: 'tool_error' });
+  return p?.data ?? p;
+}
+function why(e) {
+  return ({
+    server_not_connected: 'Jira isn’t connected. Add “' + C.connector + '” in Claude’s connector settings, then try again.',
+    needs_reauth: 'Your Jira sign-in has expired. Reconnect it in Claude’s connector settings, then try again.',
+    approval_required: 'This page needs your approval to use Jira. Try again and choose Allow.',
+    not_in_manifest: 'This page wasn’t allowed to use Jira. Reopen it and allow the connector.',
+    not_granted: 'This page wasn’t allowed to use Jira. Reopen it and allow the connector.',
+    blocked_by_policy: 'Your organization’s settings block this Jira action.',
+    rate_limited: 'Too many requests at once. Wait a minute, then try again.',
+    server_unavailable: 'Jira didn’t answer. Try again in a moment.',
+    response_too_large: 'The backlog is too large to load in one go.',
+    tool_error: 'Jira refused that request. Try again, or copy the order below into a chat with Claude.'
+  })[e?.code] || 'Something went wrong talking to Jira. Try again.';
+}
+async function fetchIssues() {
+  const all = []; let next;
+  for (let i = 0; i < 20; i++) {
+    const d = await call('searchJiraIssuesUsingJql', { cloudId: C.site, jql: 'project = ' + C.project + ' AND statusCategory != Done ORDER BY Rank ASC', maxResults: 50, view: 'evidence', responseContentFormat: 'markdown',
+      fields: ['summary', 'status', 'issuetype', 'parent', 'description', 'duedate'], ...(next && { nextPageToken: next }) });
+    if (!Array.isArray(d?.issues)) throw new Error('shape');
+    all.push(...d.issues); next = d.nextPageToken;
+    if (d.isLast !== false || !next) return all;
+  }
+  return all;
+}
+const prop = (tool, extra) => call(tool, { cloudId: C.site, name: tool === 'executeRead' ? 'getJiraEntityProperty' : 'editJiraEntityProperty', inputs: { entityType: 'user', accountId: account, ...extra } });
+async function fetchLog() {
+  account = account || (await call('atlassianUserInfo', {})).accountId;
+  const { keys } = await prop('executeRead', {});
+  if (!Array.isArray(keys)) throw new Error('shape');
+  let out = [];
+  for (const k of keys.map(k => k.key).filter(k => k.startsWith(PROP))) out = E.merge(out, valid((await prop('executeRead', { propertyKey: k })).value?.log));
+  return out;
+}
+async function storeLog(all) {
+  for (let i = 0; i * CHUNK < all.length; i++) {
+    const part = all.slice(i * CHUNK, (i + 1) * CHUNK);
+    if (part.every(e => remote.has(sig(e)))) continue;
+    await prop('executeWrite', { propertyKey: PROP + i, value: { v: 1, log: part } });
+  }
+}
+
+// ---------- items: an epic is one card, standing for its next open story
+function story(text) {
+  const plain = String(text || '').replace(/\\([^\w\s])/g, '$1').replace(/[*_`#>]+/g, '').trim();
+  return plain.split(/\n\s*\n|\n(?=Acceptance|Question)/i)[0].replace(/\s+/g, ' ').slice(0, 320);
+}
+function setIssues(issues) {
+  order = issues.map(i => i.key);
+  const open = new Set(order), rows = [];
+  const todo = i => (i.fields.status?.statusCategory?.name || 'To Do') === 'To Do';
+  for (const i of issues) {
+    const f = i.fields, epic = f.issuetype?.name === 'Epic';
+    if (!epic && (!todo(i) || (f.parent && open.has(f.parent.key)))) continue;
+    const child = epic ? issues.find(c => c.fields.parent?.key === i.key && todo(c)) : null;
+    rows.push({ id: num(i.key), key: i.key, title: f.summary, story: story(f.description), due: f.duedate || '', next: child?.fields.summary || '', write: child?.key || i.key, epic });
+  }
+  rows.sort((x, y) => order.indexOf(x.write) - order.indexOf(y.write));
+  items = new Map(rows.map(r => [r.id, r]));
+}
+function isOut(r, out) { return out.has(r.id) ? out.get(r.id) : !!r.due && r.due < today(); }
+
+// ---------- drawing
+function state() {
+  const { out } = E.read(log), ids = [...items.values()].filter(r => !isOut(r, out)).map(r => r.id);
+  return { p: E.plan(ids, log, { later }), ids, out };
+}
+function card(b, r) {
+  b.replaceChildren(el('b', r.title));
+  if (r.story) b.append(el('span', r.story));
+  if (r.next) b.append(el('i', 'Next step: ' + r.next));
+  if (r.due) b.append(el('i', 'Due ' + r.due));
+}
+function under(box, r) {
+  const a = el('a', r.key); a.href = 'https://' + C.site + '/browse/' + encodeURIComponent(r.key); a.target = '_blank'; a.rel = 'noopener';
+  const x = el('button', 'Leave out'); x.onclick = () => add(['o', r.id]);
+  box.replaceChildren(sample ? el('span', r.key) : a, x);
+}
+function row(r, label, act, n) {
+  const li = el('li'), t = el('div', r.title), b = el('button', label);
+  if (n) li.append(el('em', n)); else li.append(el('span'));
+  if (r.next) t.append(el('small', 'Next step: ' + r.next)); else if (r.due) t.append(el('small', 'Due ' + r.due));
+  b.onclick = act; b.setAttribute('aria-label', label + ': ' + r.title); li.append(t, b); return li;
+}
+function panel(h, p, btn, act) {
+  $('panel').hidden = !h; if (!h) return;
+  $('ph').textContent = h; $('pp').textContent = p; $('pbtn').hidden = !btn; $('pbtn').textContent = btn || ''; $('pbtn').onclick = act; $('pbtn').disabled = busy;
+}
+const wanted = p => [...p.top, ...p.up].map(i => items.get(i).write);
+const unsaved = () => log.some(e => !remote.has(sig(e)));
+function draw() {
+  const { p, ids, out } = state(), full = p.top.length >= E.K;
+  cur = p.done ? null : p;
+  $('duel').hidden = $('under').hidden = !cur; $('tools').hidden = $('lists').hidden = false;
+  if (cur) {
+    const [x, y] = p.pair.map(i => items.get(i));
+    card($('a'), x); card($('b'), y); under($('ua'), x); under($('ub'), y);
+    $('stage').textContent = p.stage === 'seed' ? 'Finding your first ten: ' + p.top.length + ' placed'
+      : p.stage === 'place' ? 'It beat your #10. Finding its spot; ' + p.left + ' to go'
+      : 'The blue one is your current #' + (p.stage === 'line' ? E.LINE : E.K) + '. ' + p.left + (p.left === 1 ? ' item' : ' items') + ' left to test';
+    panel();
+  } else {
+    const same = wanted(p).join() === savedOrder || !E.moves(order, wanted(p)).length;
+    $('stage').textContent = ids.length + (ids.length === 1 ? ' item' : ' items') + ' ranked from ' + p.swipes + (p.swipes === 1 ? ' pick' : ' picks');
+    if (!ids.length) panel('Nothing to rank', 'Every open item is in progress or left out. Add some to the backlog, then reload.');
+    else if (sample) panel('Top of the list is set', 'These are sample items, so there’s nothing to save.', 'Start over', () => { log = []; later = []; draw(); });
+    else if (same && !(logOk && unsaved())) panel('Jira matches your order', 'New items will show up here when you next open the page.');
+    else panel('Top of the list is set', 'Save it to move these to the top of the Jira backlog, in this order.', busy ? 'Saving…' : 'Save order to Jira', save);
+  }
+  $('undo').disabled = busy || !last(); $('skip').hidden = !cur;
+  $('save').hidden = sample || !cur; $('save').disabled = busy || !logOk || !unsaved(); $('save').textContent = busy ? 'Saving…' : 'Save progress';
+  $('note').textContent = msg || (cur ? 'Tap one, or swipe toward it' : ''); $('note').style.color = msg.startsWith('!') ? 'var(--bad)' : ''; $('note').textContent = $('note').textContent.replace(/^!/, '');
+  $('top').replaceChildren(...p.top.map((i, n) => row(items.get(i), 'Ask again', () => add(['r', i]), n + 1)));
+  if (!p.top.length) $('top').append(el('p', 'Your picks will build this list.', 'hint'));
+  const rest = ids.filter(i => !p.top.includes(i)).map(i => row(items.get(i), 'Ask again', () => add(['r', i])));
+  if (ids.length > E.LINE) rest.splice(E.LINE - p.top.length, 0, el('li', 'Below #' + E.LINE));
+  $('rest').replaceChildren(...rest);
+  const outs = [...items.values()].filter(r => isOut(r, out));
+  $('outbox').hidden = !outs.length; $('outbox').firstElementChild.textContent = outs.length + ' left out (past due, or you left them out)';
+  $('outs').replaceChildren(...outs.map(r => row(r, 'Put back', () => add(['i', r.id]))));
+}
+
+// ---------- actions
+function add(e) { if (busy) return; log.push([...e, stamp()]); msg = ''; keep(); draw(); }
+function last() { const gone = new Set(log.filter(e => e[0] === 'u').map(e => e[1])); return log.filter(e => e[0] !== 'u' && !gone.has(e[2])).sort((x, y) => y[2] - x[2])[0]; }
+function undo() {
+  const e = last(); if (!e || busy) return;
+  if (remote.has(sig(e))) log.push(['u', e[2], stamp()]); else log = log.filter(x => x !== e);
+  msg = 'Undone'; keep(); draw();
+}
+function pick(side) { if (!cur || busy) return; const [x, y] = cur.pair; add(side ? [y, x] : [x, y]); }
+async function save() {
+  if (busy) return; busy = true; msg = ''; draw();
+  let ranked = false;
+  try {
+    if (logOk) {                                  // swipes first: they are the part that can't be rebuilt
+      log = E.merge(await fetchLog(), log); await storeLog(log); remote = new Set(log.map(sig)); keep();
+    }
+    const { p } = state();
+    if (p.done && p.top.length) {
+      const want = wanted(p); setIssues(await fetchIssues());
+      const again = state().p;
+      if (!again.done || wanted(again).join() !== want.join()) { msg = 'The backlog changed in Jira, so check the new order, then save again.'; return; }
+      const ops = E.moves(order, want);
+      for (let i = 0; i < ops.length; i++) {
+        $('note').textContent = 'Moving ' + (i + 1) + ' of ' + ops.length;
+        const o = ops[i], d = await call('editJiraIssue', { cloudId: C.site, issueIdOrKey: o.key, ...(o.before ? { rankBeforeIssue: o.before } : { rankAfterIssue: o.after }) });
+        if ((d?.ranking ?? d?.issue?.ranking)?.ranked === false) throw Object.assign(new Error('rank'), { code: 'tool_error' });
+      }
+      setIssues(await fetchIssues()); ranked = !E.moves(order, want).length;
+      if (!ranked) throw Object.assign(new Error('order'), { code: 'tool_error' });
+      savedOrder = want.join();
+    }
+    msg = ranked ? 'Order saved to Jira' : 'Progress saved';
+  } catch (e) { console.error(e); msg = '!' + why(e); }
+  finally { busy = false; draw(); }
+}
+$('a').onclick = () => tap(0); $('b').onclick = () => tap(1); $('undo').onclick = undo; $('save').onclick = save;
+$('skip').onclick = () => { if (!cur) return; const x = cur.pair[0]; later = later.filter(i => i !== x); later.push(x); const before = cur.pair.join(); draw(); if (cur && cur.pair.join() === before) { msg = 'That’s the only one left to ask'; draw(); } };
+$('copy').onclick = async () => {
+  const { p } = state(), t = JSON.stringify({ project: C.project, order: p.top.map(i => items.get(i).write) });
+  try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied'; } catch { $('copied').textContent = t; }
+};
+let x0 = null, y0 = 0, dragged = false;
+function tap(s) { if (dragged) { dragged = false; return; } pick(s); }
+const lean = dx => { const f = Math.min(1, Math.abs(dx) / 90) * .75; $('a').style.opacity = dx > 0 ? 1 - f : 1; $('b').style.opacity = dx < 0 ? 1 - f : 1; };
+$('duel').onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; dragged = false; };
+addEventListener('pointermove', e => { if (x0 !== null && Math.abs(e.clientX - x0) > 12) { dragged = true; lean(e.clientX - x0); } });
+addEventListener('pointerup', e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; lean(0); if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - y0)) pick(dx > 0 ? 1 : 0); setTimeout(() => dragged = false, 60); });
+addEventListener('pointercancel', () => { x0 = null; dragged = false; lean(0); });
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') pick(0); else if (e.key === 'ArrowRight') pick(1); else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo(); });
+
+// ---------- start
+const SAMPLE = [['Fix the leaking tap', 'As me, I want the tap fixed, so that I stop hearing it at night.'], ['Plan a weekend by the lake', 'As me, I want a trip booked, so that we have something to look forward to.'], ['Learn to bake sourdough', 'As me, I want one good loaf, so that Sunday mornings feel slower.'], ['Renew my passport', 'As me, I want a valid passport, so that I can say yes to a trip.'], ['Sort the garage', 'As me, I want a clear floor, so that the bikes are easy to grab.'], ['Run a 10k', 'As me, I want to finish a race, so that I feel strong again.'], ['Back up the photos', 'As me, I want two copies, so that a broken laptop costs me nothing.'], ['Host a games night', 'As me, I want friends over, so that we stop saying “soon”.'], ['Read three novels', 'As me, I want to read more, so that evenings aren’t all screens.'], ['Repaint the hallway', 'As me, I want it brighter, so that coming home feels good.'], ['Try the climbing gym', 'As me, I want to try it once, so that I know if I like it.'], ['Write down family recipes', 'As me, I want them saved, so that they don’t get lost.'], ['Service the bike', 'As me, I want working brakes, so that I ride to work.']];
+function startSample() {
+  sample = true; log = []; remote = new Set(); later = []; msg = '';
+  setIssues(SAMPLE.map(([s, d], i) => ({ key: 'DEMO-' + (i + 1), fields: { summary: s, description: d } }))); draw();
+}
+async function start() {
+  panel(); $('stage').textContent = 'Connecting to Jira…';
+  const slow = setTimeout(() => { if (!items.size) panel('Still connecting', 'Jira can take a moment, and may ask for your approval. You can try the page with sample items meanwhile.', 'Try sample items', startSample); }, 10000);
+  try {
+    mcp = mcp || await self.claude?.use('mcp');
+    if (!mcp) throw Object.assign(new Error('no mcp'), { code: 'server_not_connected' });
+    const issues = await fetchIssues(); if (sample) return;
+    try { const l = await fetchLog(); if (sample) return; remote = new Set(l.map(sig)); log = E.merge(l, log); logOk = true; }
+    catch (e) { console.error(e); msg = '!Couldn’t load earlier swipes from Jira. New ones stay on this device until you reload.'; }
+    lastT = Math.max(0, ...log.map(e => e[2])); setIssues(issues); clearTimeout(slow); keep(); draw();
+  } catch (e) {
+    console.error(e); clearTimeout(slow); if (sample) return;
+    $('stage').textContent = 'Not connected';
+    panel('Couldn’t load your backlog', why(e), 'Try again', start);
+    if (!$('try')) { const b = el('button', 'Try sample items', 'main'); b.id = 'try'; b.onclick = () => { b.remove(); startSample(); }; $('pbtn').after(b); }
+  }
+}
+try { log = valid(JSON.parse(localStorage.getItem(LOCAL))); } catch {}
+start();
+}
+</script></body></html>
