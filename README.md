@@ -4,7 +4,8 @@ A small system for ranking a personal backlog in Jira by comparing two things at
 
 1. **Brain dump** (`skills/brain-dump`): talk, approve the list, and items go into Jira.
 2. **Rank** (`app`): swipe toward the item you'd do first. The order is saved as the backlog's rank.
-3. **Why-ladder** (`skills/why-ladder`): groom from the top until items are ready for a sprint.
+3. **Why-ladder** (`skills/why-ladder`): find the real reason behind an item and write its story.
+4. **Sprint-ready** (`skills/sprint-ready`): break the top items into sprint-sized stories.
 
 There is no server and no separate database. Jira holds the items, the rank and the swipes.
 
@@ -25,7 +26,7 @@ The page is a Claude artifact that uses the viewer's own Atlassian connector.
 
 1. Copy `app/config.example.js` to `app/config.js` and set your site and project. It is git-ignored.
 2. Ask Claude to publish `index.html`, `engine.js` and `config.js` as an artifact, and to declare the `mcp` capability for the connector with these tools: `searchJiraIssuesUsingJql`, `editJiraIssue`, `atlassianUserInfo`, `executeRead`, `executeWrite`.
-3. Add the two skills to Claude.
+3. Add the three skills to Claude.
 
 Each person needs their own copy of the page and their own connector. Without a connection, the page offers sample items.
 
